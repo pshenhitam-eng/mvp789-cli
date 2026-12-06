@@ -1,0 +1,99 @@
+# mvp789 CLI
+
+CLI Bash untuk mengelola aplikasi Android **MVP789** (`com.mvp789.com2`) dari
+Termux di perangkat yang sama — tanpa perlu root.
+
+Dibuat karena aplikasi hanya menyediakan antarmuka sentuh, sedangkan pengguna
+Termux ingin membuka, memasang, dan memeriksa aplikasi langsung dari terminal.
+
+## Fitur
+
+- **Buka aplikasi** dari terminal (`start`) lewat wrapper `termux-am`
+- **Deteksi APK otomatis** di folder Download (nama file APK berubah-ubah)
+- **Installer** terintegrasi: `install`, `update`, `reinstall`, `uninstall`
+- **Diagnosa** lingkungan dengan `doctor`
+- **Output JSON** (`--json`) untuk integrasi skrip
+- **Log** aplikasi: `logs 20` atau ikuti realtime dengan `logs -f`
+- Metadata APK: package, versi, SDK, izin (`info`)
+- Warna otomatis (matikan dengan `NO_COLOR=1`)
+
+## Kebutuhan
+
+- Android + Termux (proyek ini dikembangkan di Android 15, MIUI/HyperOS)
+- Paket `termux-am` (menyediakan perintah `am` yang berjalan sebagai Termux)
+- `aapt` (dari paket `aapt`), `termux-tools`, `coreutils`
+- Aplikasi MVP789 terpasang (opsional untuk perintah `info`/`update`)
+
+## Instalasi
+
+```bash
+git clone <repo> mvp789-cli && cd mvp789-cli
+./install.sh
+# autocomplete (opsional):
+echo 'eval "$(mvp789 completion bash)"' >> ~/.bashrc
+```
+
+## Pemakaian
+
+```
+mvp789 [--json] <perintah> [argumen]
+
+  start|open            Buka aplikasi
+  background|home       Kembali ke home screen (minimalkan)
+  restart               Home lalu buka kembali
+  stop                  Tutup paksa (butuh shell/root; biasanya gagal)
+  status                Status terpasang + versi
+  info                  Metadata APK terbaru
+  apk                   Lokasi APK terbaru yang terdeteksi
+  update                Pasang APK terbaru dari Download
+  install [apk]         Buka dialog installer
+  reinstall [apk]       Buka installer lalu ingatkan start
+  uninstall             Dialog uninstall sistem
+  settings              Halaman pengaturan aplikasi
+  logs [-f] [n]         Log terakhir / ikuti log
+  doctor                Cek kesehatan lingkungan & dependensi
+  version               Versi CLI dan aplikasi
+  completion [bash]     Script autocomplete
+```
+
+Contoh:
+
+```bash
+$ mvp789 doctor
+✓ bash tersedia
+✓ wrapper am (termux-am)
+...
+$ mvp789 --json status
+{"package":"com.mvp789.com2","installed":true,...}
+$ m789 start          # alias pendek m789
+```
+
+Variabel lingkungan:
+
+| Variabel | Fungsi |
+|---|---|
+| `MVP789_APK` | Paksa memakai file APK tertentu |
+| `NO_COLOR` | Matikan warna output |
+
+## Batasan
+
+Android tidak mengizinkan aplikasi biasa (Termux) menghentikan aplikasi lain,
+jadi `stop` tidak bisa bekerja tanpa akses shell/root yang sah. Gunakan
+`background` atau app switcher. Pemasangan APK juga harus dikonfirmasi lewat
+dialog installer di layar perangkat.
+
+## Struktur
+
+```
+mvp789-cli/
+├── bin/mvp789            # skrip utama
+├── completions/          # autocomplete bash
+├── tests/smoke.sh        # smoke test
+├── install.sh
+├── CHANGELOG.md
+└── LICENSE
+```
+
+## Lisensi
+
+[MIT](LICENSE) © 2026 The mvp789 CLI Authors.

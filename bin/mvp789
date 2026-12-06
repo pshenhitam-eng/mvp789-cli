@@ -1,0 +1,324 @@
+#!/data/data/com.termux/files/usr/bin/bash
+# mvp789 - CLI untuk mengelola aplikasi MVP789 (com.mvp789.com2)
+# Lingkungan: Termux/proot di Android, memakai wrapper termux-am.
+# SPDX-License-Identifier: MIT
+# Copyright (c) 2026 The mvp789 CLI Authors
+# v2.1.0: rilis proper - lisensi MIT, struktur proyek, smoke test.
+
+MVP789_CLI_VERSION="2.1.0"
+set -u
+
+PKG="com.mvp789.com2"
+ACT="$PKG/com.example.webviewshell.MainActivity"
+APK_CACHE="${XDG_CACHE_HOME:-$HOME/.cache}/mvp789/apk-path"
+JSON=0
+
+# ---------- util ----------
+if [ -t 1 ] && [ -z "${NO_COLOR:-}" ]; then
+    C_OK=$'\e[32m'; C_ERR=$'\e[31m'; C_DIM=$'\e[2m'; C_RST=$'\e[0m'
+else
+    C_OK=""; C_ERR=""; C_DIM=""; C_RST=""
+fi
+
+ok()   { printf '%s✓%s %s\n' "$C_OK" "$C_RST" "$*"; }
+bad()  { printf '%s✗%s %s\n' "$C_ERR" "$C_RST" "$*"; }
+dim()  { printf '%s%s%s\n' "$C_DIM" "$*" "$C_RST"; }
+jesc() { printf '%s' "$1" | sed 's/\\/\\\\/g; s/"/\\"/g'; }
+
+is_installed() {
+    pm list packages 2>/dev/null | grep -qx "package:$PKG"
+}
+
+require_installed() {
+    if ! is_installed; then
+        echo "MVP789 belum terpasang. Jalankan: mvp789 install" >&2
+        exit 1
+    fi
+}
+
+apk_ok() {
+    [ -f "$1" ] || return 1
+    aapt dump badging "$1" 2>/dev/null | head -1 | grep -q "name='$PKG'"
+}
+
+# Cari APK MVP789 terbaru: env MVP789_APK > cache > scan Download (terbaru dulu).
+resolve_apk() {
+    if [ -n "${MVP789_APK:-}" ]; then
+        printf '%s\n' "$MVP789_APK"; return 0
+    fi
+    local cached="" f
+    [ -f "$APK_CACHE" ] && cached=$(cat "$APK_CACHE" 2>/dev/null)
+    if [ -n "$cached" ] && apk_ok "$cached"; then
+        printf '%s\n' "$cached"; return 0
+    fi
+    local dirs="/sdcard/Download /sdcard/Downloads /mnt/sdcard/Download /mnt/sdcard/Downloads"
+    local d
+    while IFS= read -r f; do
+        if apk_ok "$f"; then
+            mkdir -p "$(dirname "$APK_CACHE")" 2>/dev/null
+            printf '%s\n' "$f" > "$APK_CACHE" 2>/dev/null
+            printf '%s\n' "$f"; return 0
+        fi
+    done < <(
+        for d in $dirs; do
+            [ -d "$d" ] && ls -t "$d"/*.apk 2>/dev/null
+        done | awk '!seen[$0]++' | head -40
+    )
+    return 1
+}
+
+apk_field() { # apk_field <apk> <pola-sed>
+    aapt dump badging "$1" 2>/dev/null | sed -n "$2"
+}
+
+apk_version() {
+    local apk; apk=$(resolve_apk) || return 1
+    apk_field "$apk" "s/^package:.*versionName='\([^']*\)'.*/\1/p"
+}
+
+apk_versioncode() {
+    local apk; apk=$(resolve_apk) || return 1
+    apk_field "$apk" "s/^package:.*versionCode='\([0-9]*\)'.*/\1/p"
+}
+
+# ---------- perintah ----------
+usage() {
+    cat <<EOF
+mvp789 - CLI aplikasi MVP789 ($PKG) v$MVP789_CLI_VERSION
+
+Pemakaian: mvp789 [--json] <perintah> [argumen]
+
+  start|open            Buka aplikasi
+  background|home       Kembali ke home screen (minimalkan)
+  restart               Home lalu buka kembali
+  stop                  Tutup paksa (butuh shell/root; biasanya gagal)
+  status                Status terpasang + versi
+  info                  Metadata APK terbaru
+  apk                   Lokasi APK terbaru yang terdeteksi
+  update                Pasang APK terbaru dari Download
+  install [apk]         Buka dialog installer
+  reinstall [apk]       Buka installer lalu ingatkan start
+  uninstall             Dialog uninstall sistem
+  settings              Halaman pengaturan aplikasi
+  logs [-f] [n]         Log terakhir / ikuti log
+  doctor                Cek kesehatan lingkungan & dependensi
+  version               Versi CLI dan aplikasi
+  completion [bash]     Script autocomplete
+  help                  Bantuan ini
+
+Flag: --json (output mesin), NO_COLOR=1 (tanpa warna),
+      MVP789_APK=/path/file.apk (paksa APK tertentu)
+EOF
+}
+
+cmd_start() {
+    require_installed
+    if am start --user 0 -n "$ACT" >/dev/null 2>&1; then
+        echo "MVP789 dibuka."
+    else
+        echo "Gagal membuka MVP789." >&2; exit 1
+    fi
+}
+
+cmd_background() {
+    if am start --user 0 -a android.intent.action.MAIN \
+           -c android.intent.category.HOME >/dev/null 2>&1; then
+        echo "Kembali ke home screen."
+    else
+        echo "Gagal membuka home screen." >&2; exit 1
+    fi
+}
+
+cmd_stop() {
+    require_installed
+    # termux-am tidak mendukung force-stop; Android melarang aplikasi biasa
+    # menghentikan aplikasi lain.
+    echo "Tidak bisa menutup MVP789 dari Termux (butuh akses shell/root)."
+    echo "Gunakan 'mvp789 background' untuk minimalkan, atau tutup manual."
+}
+
+cmd_restart() { cmd_background; sleep 1; cmd_start; }
+
+cmd_status() {
+    local installed=false apk ver
+    is_installed && installed=true
+    apk=$(resolve_apk) || apk=""
+    ver=""
+    [ -n "$apk" ] && ver=$(apk_version)
+    if [ "$JSON" -eq 1 ]; then
+        printf '{"package":"%s","installed":%s,"activity":"%s","apk":"%s","apk_version":"%s","cli_version":"%s"}\n' \
+            "$PKG" "$installed" "$ACT" "$(jesc "$apk")" "$(jesc "$ver")" "$MVP789_CLI_VERSION"
+        return
+    fi
+    if [ "$installed" = true ]; then
+        ok "Status  : TERPASANG"
+        [ -n "$ver" ] && echo "  Versi   : $ver"
+        [ -n "$apk" ] && echo "  APK     : $apk"
+        echo "  Package : $PKG"
+        echo "  Activity: com.example.webviewshell.MainActivity"
+    else
+        bad "Status  : BELUM TERPASANG"
+    fi
+}
+
+cmd_info() {
+    local apk="${1:-}"
+    if [ -z "$apk" ]; then
+        apk=$(resolve_apk) || { echo "APK MVP789 tidak ditemukan di Download." >&2; exit 1; }
+    fi
+    [ -f "$apk" ] || { echo "APK tidak ditemukan: $apk" >&2; exit 1; }
+    local name vcode vname sdk tsdk label perms
+    name=$(apk_field "$apk"  "s/^package: name='\([^']*\)'.*/\1/p")
+    vcode=$(apk_field "$apk" "s/^package:.*versionCode='\([0-9]*\)'.*/\1/p")
+    vname=$(apk_field "$apk" "s/^package:.*versionName='\([^']*\)'.*/\1/p")
+    sdk=$(apk_field "$apk"   "s/^sdkVersion:'\([0-9]*\)'.*/\1/p")
+    tsdk=$(apk_field "$apk"  "s/^targetSdkVersion:'\([0-9]*\)'.*/\1/p")
+    label=$(apk_field "$apk" "s/^application-label:'\([^']*\)'.*/\1/p")
+    perms=$(aapt dump badging "$apk" 2>/dev/null \
+            | sed -n "s/^uses-permission: name='\(.*\)'/\"\1\"/p" | paste -sd, -)
+    if [ "$JSON" -eq 1 ]; then
+        printf '{"apk":"%s","package":"%s","versionName":"%s","versionCode":%s,"label":"%s","minSdk":%s,"targetSdk":%s,"permissions":[%s]}\n' \
+            "$(jesc "$apk")" "$(jesc "$name")" "$(jesc "$vname")" "${vcode:-0}" \
+            "$(jesc "$label")" "${sdk:-0}" "${tsdk:-0}" "$perms"
+        return
+    fi
+    echo "APK        : $apk"
+    echo "Package    : $name"
+    echo "Versi      : $vname (code $vcode)"
+    echo "Label      : $label"
+    echo "SDK min/tgt: $sdk / $tsdk"
+    echo "-- izin --"
+    aapt dump badging "$apk" 2>/dev/null | sed -n "s/^uses-permission: name='\(.*\)'/  \1/p"
+}
+
+cmd_install() {
+    local apk="${1:-}"
+    [ -z "$apk" ] && apk=$(resolve_apk)
+    [ -n "$apk" ] && [ -f "$apk" ] || { echo "APK MVP789 tidak ditemukan." >&2; exit 1; }
+    echo "Membuka dialog installer untuk:"
+    echo "  $apk"
+    termux-open --content-type application/vnd.android.package-archive "$apk" 2>/dev/null \
+        || am start --user 0 -a android.intent.action.VIEW \
+               -d "file://$apk" -t application/vnd.android.package-archive >/dev/null
+    echo "Konfirmasi di layar perangkat."
+}
+
+cmd_update() {
+    local apk; apk=$(resolve_apk) || { echo "APK terbaru tidak ditemukan di Download." >&2; exit 1; }
+    if [ "$JSON" -eq 1 ]; then
+        printf '{"action":"install","apk":"%s","versionName":"%s"}\n' \
+            "$(jesc "$apk")" "$(jesc "$(apk_version)")"
+    fi
+    dim "APK terbaru: $apk (versi $(apk_version))"
+    cmd_install "$apk"
+}
+
+cmd_reinstall() { cmd_install "$@"; echo "Setelah selesai: mvp789 start"; }
+
+cmd_uninstall() {
+    require_installed
+    if am start --user 0 -a android.intent.action.DELETE -d "package:$PKG" >/dev/null 2>&1; then
+        echo "Dialog uninstall dibuka. Konfirmasi di layar."
+    else
+        echo "Gagal membuka dialog uninstall." >&2; exit 1
+    fi
+}
+
+cmd_settings() {
+    require_installed
+    if am start --user 0 -a android.settings.APPLICATION_DETAILS_SETTINGS \
+           -d "package:$PKG" >/dev/null 2>&1; then
+        echo "Halaman pengaturan aplikasi dibuka."
+    else
+        echo "Gagal membuka pengaturan." >&2; exit 1
+    fi
+}
+
+cmd_logs() {
+    local follow=0 n=50
+    while [ $# -gt 0 ]; do
+        case "$1" in
+            -f|--follow) follow=1 ;;
+            *) n="$1" ;;
+        esac
+        shift
+    done
+    if [ "$follow" -eq 1 ]; then
+        logcat 2>/dev/null | grep --line-buffered -iE "mvp789|webviewshell"
+    else
+        logcat -d 2>/dev/null | grep -iE "mvp789|webviewshell" | tail -n "$n"
+    fi
+}
+
+cmd_doctor() {
+    local fails=0
+    _chk() { # _chk <label> <perintah...>
+        local label="$1"; shift
+        if "$@" >/dev/null 2>&1; then ok "$label"; else bad "$label"; fails=$((fails+1)); fi
+    }
+    _chk "bash tersedia"            command -v bash
+    _chk "wrapper am (termux-am)"   command -v am
+    _chk "pm tersedia"             command -v pm
+    _chk "aapt tersedia"           command -v aapt
+    _chk "termux-open tersedia"     command -v termux-open
+    _chk "logcat tersedia"         command -v logcat
+    _chk "APK MVP789 ditemukan"     resolve_apk
+    _chk "aplikasi terpasang"       is_installed
+    echo
+    if [ "$fails" -eq 0 ]; then
+        ok "Semua pemeriksaan lolos."
+    else
+        bad "$fails pemeriksaan gagal."
+        exit 1
+    fi
+}
+
+cmd_version() {
+    local av; av=$(apk_version 2>/dev/null || echo "?")
+    if [ "$JSON" -eq 1 ]; then
+        printf '{"cli":"%s","apk":"%s"}\n' "$MVP789_CLI_VERSION" "$av"
+    else
+        echo "CLI mvp789 : v$MVP789_CLI_VERSION"
+        echo "APK MVP789 : $av"
+    fi
+}
+
+cmd_completion() {
+    cat <<'EOF'
+# Tambahkan ke ~/.bashrc: eval "$(mvp789 completion bash)"
+_mvp789() {
+    local cur="${COMP_WORDS[COMP_CWORD]}"
+    local cmds="start open background home restart stop status info apk update install reinstall uninstall settings logs doctor version completion help"
+    if [ "$COMP_CWORD" -eq 1 ]; then
+        COMPREPLY=( $(compgen -W "$cmds" -- "$cur") )
+    else
+        COMPREPLY=( $(compgen -f -- "$cur") )
+    fi
+}
+complete -F _mvp789 mvp789
+EOF
+}
+
+# ---------- dispatch ----------
+if [ "${1:-}" = "--json" ]; then JSON=1; shift; fi
+
+case "${1:-help}" in
+    start|open)     cmd_start ;;
+    background|home|minimize) cmd_background ;;
+    stop)           cmd_stop ;;
+    restart)        cmd_restart ;;
+    status)         cmd_status ;;
+    info)           shift; cmd_info "$@" ;;
+    apk)            resolve_apk || { echo "APK MVP789 tidak ditemukan." >&2; exit 1; } ;;
+    update)         cmd_update ;;
+    install)        shift; cmd_install "$@" ;;
+    reinstall)      shift; cmd_reinstall "$@" ;;
+    uninstall)      cmd_uninstall ;;
+    settings)       cmd_settings ;;
+    logs|log)       shift; cmd_logs "$@" ;;
+    doctor)         cmd_doctor ;;
+    version|-v|--version) cmd_version ;;
+    completion)     cmd_completion ;;
+    help|-h|--help) usage ;;
+    *) echo "Perintah tidak dikenal: $1" >&2; usage; exit 1 ;;
+esac
