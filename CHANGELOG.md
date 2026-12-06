@@ -4,6 +4,17 @@ Semua perubahan penting pada proyek ini didokumentasikan di sini.
 Format mengikuti [Keep a Changelog](https://keepachangelog.com/) dan
 [Semantic Versioning](https://semver.org/).
 
+## [Unreleased]
+
+### Added
+- Server admin lokal (`server/admin_server.py`): dashboard HTML, auth token,
+  endpoint JSON untuk status/info/doctor/logs dan aksi start/restart/update.
+- Konfigurasi supervisor contoh (`deploy/mvp789-admin.conf.example`).
+- Test server admin (`tests/test_admin_server.sh`).
+
+### Changed
+- `.gitignore`: abaikan `.admin-token`.
+
 ## [2.1.0] - 2026-12-07
 
 ### Added

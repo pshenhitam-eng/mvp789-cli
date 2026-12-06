@@ -1,0 +1,22 @@
+; Contoh konfigurasi supervisord untuk server admin mvp789.
+; Salin ke /etc/supervisor/conf.d/mvp789-admin.conf, ganti TOKEN,
+; lalu: supervisorctl reread && supervisorctl update
+; Ganti <TOKEN> dengan hasil: python3 -c "import secrets;print(secrets.token_hex(16))"
+
+[program:mvp789-admin]
+command=/usr/bin/python3 /root/mvp789-cli/server/admin_server.py
+directory=/root/mvp789-cli
+autostart=true
+autorestart=true
+startsecs=2
+startretries=5
+stopsignal=TERM
+stopasgroup=true
+killasgroup=true
+stdout_logfile=/var/log/supervisor/mvp789-admin.log
+stderr_logfile=/var/log/supervisor/mvp789-admin.err
+stdout_logfile_maxbytes=1MB
+stderr_logfile_maxbytes=1MB
+stdout_logfile_backups=2
+stderr_logfile_backups=2
+environment=HOME="/root",PATH="/data/data/com.termux/files/usr/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin:/system/bin",MVP789_ADMIN_HOST="127.0.0.1",MVP789_ADMIN_PORT="8787",MVP789_ADMIN_TOKEN="<TOKEN>",MVP789_BIN="/data/data/com.termux/files/usr/bin/mvp789"

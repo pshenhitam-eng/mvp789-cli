@@ -1,3 +1,4 @@
 # editor/OS
 *.swp
 .DS_Store
+.admin-token

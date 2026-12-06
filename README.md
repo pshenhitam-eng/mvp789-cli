@@ -75,6 +75,38 @@ Variabel lingkungan:
 | `MVP789_APK` | Paksa memakai file APK tertentu |
 | `NO_COLOR` | Matikan warna output |
 
+## Admin server lokal
+
+`server/admin_server.py` adalah server HTTP kecil (hanya loopback) untuk
+mengelola MVP789 dari browser atau curl:
+
+```bash
+MVP789_ADMIN_TOKEN=rahasia python3 server/admin_server.py   # http://127.0.0.1:8787
+```
+
+| Rute | Metode | Fungsi |
+|---|---|---|
+| `/` | GET | Dashboard mini (HTML) |
+| `/health` | GET | Cek hidup server |
+| `/status`, `/info`, `/doctor`, `/version`, `/apk` | GET | Info (sama seperti CLI) |
+| `/logs?n=50` | GET | Log terakhir |
+| `/start`, `/background`, `/restart`, `/update`, `/install`, `/settings`, `/uninstall` | POST | Aksi |
+| `/start?token=...` | POST | Aksi dengan token via query |
+
+Contoh:
+
+```bash
+TOK=$(cat .admin-token)
+curl -H "Authorization: Bearer $TOK" http://127.0.0.1:8787/status
+curl -X POST -H "Authorization: Bearer $TOK" http://127.0.0.1:8787/start
+```
+
+Jika `MVP789_ADMIN_TOKEN` diisi, semua rute selain `/` dan `/health`
+mewajibkan header `Authorization: Bearer <token>` (atau `?token=`).
+Atur port dengan `MVP789_ADMIN_PORT` (default 8787).
+
+Contoh konfigurasi supervisor ada di `deploy/mvp789-admin.conf.example`.
+
 ## Batasan
 
 Android tidak mengizinkan aplikasi biasa (Termux) menghentikan aplikasi lain,
