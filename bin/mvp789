@@ -3,14 +3,16 @@
 # Lingkungan: Termux/proot di Android, memakai wrapper termux-am.
 # SPDX-License-Identifier: MIT
 # Copyright (c) 2026 The mvp789 CLI Authors
-# v2.1.0: rilis proper - lisensi MIT, struktur proyek, smoke test.
+# v2.2.0: integrasi admin server - mvp789 admin [status|url|token|open].
 
-MVP789_CLI_VERSION="2.1.0"
+MVP789_CLI_VERSION="2.2.0"
 set -u
 
 PKG="com.mvp789.com2"
 ACT="$PKG/com.example.webviewshell.MainActivity"
 APK_CACHE="${XDG_CACHE_HOME:-$HOME/.cache}/mvp789/apk-path"
+ADMIN_URL="${MVP789_ADMIN_URL:-http://127.0.0.1:8787}"
+ADMIN_TOKEN_FILE="${XDG_CONFIG_HOME:-$HOME/.config}/mvp789/admin-token"
 JSON=0
 
 # ---------- util ----------
@@ -101,6 +103,7 @@ Pemakaian: mvp789 [--json] <perintah> [argumen]
   uninstall             Dialog uninstall sistem
   settings              Halaman pengaturan aplikasi
   logs [-f] [n]         Log terakhir / ikuti log
+  admin [status|url|token|open]  Admin server lokal (default: status)
   doctor                Cek kesehatan lingkungan & dependensi
   version               Versi CLI dan aplikasi
   completion [bash]     Script autocomplete
@@ -250,6 +253,37 @@ cmd_logs() {
     fi
 }
 
+admin_token() {
+    if [ -n "${MVP789_ADMIN_TOKEN:-}" ]; then printf '%s\n' "$MVP789_ADMIN_TOKEN"; return 0; fi
+    [ -f "$ADMIN_TOKEN_FILE" ] && cat "$ADMIN_TOKEN_FILE"
+}
+
+cmd_admin() {
+    local sub="${1:-status}" tok
+    tok=$(admin_token 2>/dev/null || true)
+    case "$sub" in
+        url)   echo "$ADMIN_URL" ;;
+        token) [ -n "$tok" ] && echo "$tok" || { echo "Token tidak ditemukan: $ADMIN_TOKEN_FILE" >&2; exit 1; } ;;
+        open)  if am start --user 0 -a android.intent.action.VIEW -d "$ADMIN_URL" >/dev/null 2>&1; then
+                   echo "Membuka $ADMIN_URL"
+               else
+                   echo "Gagal membuka browser." >&2; exit 1
+               fi ;;
+        status)
+            echo "URL   : $ADMIN_URL"
+            if curl -fsS --max-time 5 "$ADMIN_URL/health" 2>/dev/null; then echo; else
+                echo "Server admin tidak merespons."; return 1
+            fi
+            if [ -n "$tok" ]; then
+                curl -fsS --max-time 10 -H "Authorization: Bearer $tok" \
+                    "$ADMIN_URL/status" 2>/dev/null || echo "Gagal mengambil status."
+            else
+                dim "Token belum ada di $ADMIN_TOKEN_FILE; status dilewati."
+            fi ;;
+        *) echo "Subperintah admin tidak dikenal: $sub" >&2; exit 1 ;;
+    esac
+}
+
 cmd_doctor() {
     local fails=0
     _chk() { # _chk <label> <perintah...>
@@ -288,7 +322,7 @@ cmd_completion() {
 # Tambahkan ke ~/.bashrc: eval "$(mvp789 completion bash)"
 _mvp789() {
     local cur="${COMP_WORDS[COMP_CWORD]}"
-    local cmds="start open background home restart stop status info apk update install reinstall uninstall settings logs doctor version completion help"
+    local cmds="start open background home restart stop status info apk update install reinstall uninstall settings logs admin doctor version completion help"
     if [ "$COMP_CWORD" -eq 1 ]; then
         COMPREPLY=( $(compgen -W "$cmds" -- "$cur") )
     else
@@ -316,6 +350,7 @@ case "${1:-help}" in
     uninstall)      cmd_uninstall ;;
     settings)       cmd_settings ;;
     logs|log)       shift; cmd_logs "$@" ;;
+    admin)          shift; cmd_admin "$@" ;;
     doctor)         cmd_doctor ;;
     version|-v|--version) cmd_version ;;
     completion)     cmd_completion ;;

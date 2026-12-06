@@ -4,16 +4,21 @@ Semua perubahan penting pada proyek ini didokumentasikan di sini.
 Format mengikuti [Keep a Changelog](https://keepachangelog.com/) dan
 [Semantic Versioning](https://semver.org/).
 
-## [Unreleased]
+## [2.2.0] - 2026-12-07
 
 ### Added
+- Perintah `mvp789 admin [status|url|token|open]` untuk admin server lokal.
 - Server admin lokal (`server/admin_server.py`): dashboard HTML, auth token,
   endpoint JSON untuk status/info/doctor/logs dan aksi start/restart/update.
 - Konfigurasi supervisor contoh (`deploy/mvp789-admin.conf.example`).
 - Test server admin (`tests/test_admin_server.sh`).
+- `Makefile`: `make test`, `make install`, `make release V=x.y.z`.
 
 ### Changed
-- `.gitignore`: abaikan `.admin-token`.
+- Token admin server disimpan di `~/.config/mvp789/admin-token` (chmod 600),
+  dibaca CLI lewat `mvp789 admin token`.
+- `install.sh` juga memasang admin server dan contoh config supervisor.
+- `completions/mvp789.bash`: tambah subperintah `admin`.
 
 ## [2.1.0] - 2026-12-07
 

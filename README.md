@@ -22,6 +22,7 @@ Termux ingin membuka, memasang, dan memeriksa aplikasi langsung dari terminal.
 - Android + Termux (proyek ini dikembangkan di Android 15, MIUI/HyperOS)
 - Paket `termux-am` (menyediakan perintah `am` yang berjalan sebagai Termux)
 - `aapt` (dari paket `aapt`), `termux-tools`, `coreutils`
+- Untuk admin server: `python3` dan `curl`
 - Aplikasi MVP789 terpasang (opsional untuk perintah `info`/`update`)
 
 ## Instalasi
@@ -51,6 +52,7 @@ mvp789 [--json] <perintah> [argumen]
   uninstall             Dialog uninstall sistem
   settings              Halaman pengaturan aplikasi
   logs [-f] [n]         Log terakhir / ikuti log
+  admin [status|url|token|open]  Admin server lokal (default: status)
   doctor                Cek kesehatan lingkungan & dependensi
   version               Versi CLI dan aplikasi
   completion [bash]     Script autocomplete
@@ -73,6 +75,8 @@ Variabel lingkungan:
 | Variabel | Fungsi |
 |---|---|
 | `MVP789_APK` | Paksa memakai file APK tertentu |
+| `MVP789_ADMIN_URL` | URL admin server (default `http://127.0.0.1:8787`) |
+| `MVP789_ADMIN_TOKEN` | Token admin server (default baca dari config) |
 | `NO_COLOR` | Matikan warna output |
 
 ## Admin server lokal
@@ -96,14 +100,20 @@ MVP789_ADMIN_TOKEN=rahasia python3 server/admin_server.py   # http://127.0.0.1:8
 Contoh:
 
 ```bash
-TOK=$(cat .admin-token)
+mvp789 admin           # kesehatan server + status aplikasi
+mvp789 admin url       # http://127.0.0.1:8787
+mvp789 admin token     # token (dari ~/.config/mvp789/admin-token)
+mvp789 admin open      # buka dashboard di browser
+
+TOK=$(mvp789 admin token)
 curl -H "Authorization: Bearer $TOK" http://127.0.0.1:8787/status
 curl -X POST -H "Authorization: Bearer $TOK" http://127.0.0.1:8787/start
 ```
 
 Jika `MVP789_ADMIN_TOKEN` diisi, semua rute selain `/` dan `/health`
 mewajibkan header `Authorization: Bearer <token>` (atau `?token=`).
-Atur port dengan `MVP789_ADMIN_PORT` (default 8787).
+Atur port dengan `MVP789_ADMIN_PORT` (default 8787). Token disimpan di
+`~/.config/mvp789/admin-token` (chmod 600).
 
 Contoh konfigurasi supervisor ada di `deploy/mvp789-admin.conf.example`.
 
@@ -118,10 +128,15 @@ dialog installer di layar perangkat.
 
 ```
 mvp789-cli/
-├── bin/mvp789            # skrip utama
-├── completions/          # autocomplete bash
-├── tests/smoke.sh        # smoke test
+├── bin/mvp789              # skrip utama
+├── completions/            # autocomplete bash
+├── server/admin_server.py  # admin server lokal (HTTP loopback)
+├── deploy/                 # contoh config supervisor
+├── tests/
+│   ├── smoke.sh            # smoke test CLI
+│   └── test_admin_server.sh # test admin server
 ├── install.sh
+├── Makefile                # make test / install / release
 ├── CHANGELOG.md
 └── LICENSE
 ```
