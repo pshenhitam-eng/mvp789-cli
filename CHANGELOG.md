@@ -4,6 +4,13 @@ Semua perubahan penting pada proyek ini didokumentasikan di sini.
 Format mengikuti [Keep a Changelog](https://keepachangelog.com/) dan
 [Semantic Versioning](https://semver.org/).
 
+## [2.4.0] - 2026-12-07
+
+### Added
+- `mvp789 play today` dan `mvp789 play limit [menit]`: batas pemakaian harian
+  (0 = tanpa batas). Sesi dipotong sesuai sisa kuota dan ditolak saat kuota
+  habis.
+
 ## [2.3.0] - 2026-12-07
 
 ### Added

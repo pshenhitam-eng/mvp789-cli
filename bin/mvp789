@@ -3,9 +3,9 @@
 # Lingkungan: Termux/proot di Android, memakai wrapper termux-am.
 # SPDX-License-Identifier: MIT
 # Copyright (c) 2026 The mvp789 CLI Authors
-# v2.3.0: sesi bermain berbatas waktu - mvp789 play [menit|stop|status].
+# v2.4.0: batas harian sesi bermain - play today / play limit.
 
-MVP789_CLI_VERSION="2.3.0"
+MVP789_CLI_VERSION="2.4.0"
 set -u
 
 PKG="com.mvp789.com2"
@@ -15,6 +15,8 @@ ADMIN_URL="${MVP789_ADMIN_URL:-http://127.0.0.1:8787}"
 ADMIN_TOKEN_FILE="${XDG_CONFIG_HOME:-$HOME/.config}/mvp789/admin-token"
 SESSION_DIR="${XDG_STATE_HOME:-$HOME/.local/state}/mvp789"
 SESSION_FILE="$SESSION_DIR/session"
+USAGE_FILE="$SESSION_DIR/usage-$(date +%F)"
+LIMIT_FILE="${XDG_CONFIG_HOME:-$HOME/.config}/mvp789/play-limit"
 JSON=0
 
 # ---------- util ----------
@@ -95,7 +97,7 @@ Pemakaian: mvp789 [--json] <perintah> [argumen]
   start|open            Buka aplikasi
   background|home       Kembali ke home screen (minimalkan)
   restart               Home lalu buka kembali
-  play [menit|stop|status]  Sesi bermain berbatas waktu (default 30 menit)
+  play [menit|stop|status|today|limit]  Sesi bermain berbatas waktu (default 30 menit)
   stop                  Tutup paksa (butuh shell/root; biasanya gagal)
   status                Status terpasang + versi
   info                  Metadata APK terbaru
@@ -257,13 +259,19 @@ cmd_logs() {
 }
 
 cmd_play() {
-    local sub="${1:-30}" left pid end
+    local sub="${1:-30}" left pid end start elapsed limit used remaining u
     mkdir -p "$SESSION_DIR"
+    limit=$(cat "$LIMIT_FILE" 2>/dev/null || echo 0)
+    used=$(cat "$USAGE_FILE" 2>/dev/null || echo 0)
     case "$sub" in
         stop)
             if [ -f "$SESSION_FILE" ]; then
-                read -r pid end < "$SESSION_FILE" || true
-                [ -n "${pid:-}" ] && kill "$pid" 2>/dev/null
+                read -r pid end start < "$SESSION_FILE" || true
+                if [ -n "${pid:-}" ] && kill -0 "$pid" 2>/dev/null; then
+                    kill "$pid" 2>/dev/null
+                    elapsed=$(( ( $(date +%s) - ${start:-$(date +%s)} ) / 60 ))
+                    [ "$elapsed" -gt 0 ] && echo $(( used + elapsed )) > "$USAGE_FILE"
+                fi
                 rm -f "$SESSION_FILE"
                 echo "Sesi bermain dibatalkan."
             else
@@ -272,7 +280,7 @@ cmd_play() {
             ;;
         status)
             if [ -f "$SESSION_FILE" ]; then
-                read -r pid end < "$SESSION_FILE" || true
+                read -r pid end start < "$SESSION_FILE" || true
                 if [ -n "${pid:-}" ] && kill -0 "$pid" 2>/dev/null; then
                     left=$(( end - $(date +%s) )); [ "$left" -lt 0 ] && left=0
                     if [ "$left" -eq 0 ]; then
@@ -288,24 +296,68 @@ cmd_play() {
                 echo "Tidak ada sesi aktif."
             fi
             ;;
+        today)
+            if [ "$limit" -gt 0 ]; then
+                remaining=$(( limit - used )); [ "$remaining" -lt 0 ] && remaining=0
+                echo "Hari ini: $used / $limit menit terpakai (sisa $remaining menit)."
+            else
+                echo "Hari ini: $used menit terpakai (tanpa batas harian)."
+            fi
+            ;;
+        limit)
+            local new="${2:-}"
+            if [ -z "$new" ]; then
+                if [ "$limit" -gt 0 ]; then
+                    echo "Batas harian: $limit menit."
+                else
+                    echo "Batas harian: tidak diset."
+                fi
+            else
+                case "$new" in
+                    *[!0-9]*) echo "Batas harus angka menit (0 = tanpa batas)." >&2; exit 1 ;;
+                esac
+                mkdir -p "$(dirname "$LIMIT_FILE")"
+                echo "$new" > "$LIMIT_FILE"
+                if [ "$new" -eq 0 ]; then
+                    echo "Batas harian dihapus."
+                else
+                    echo "Batas harian diset: $new menit."
+                fi
+            fi
+            ;;
         *[!0-9]*)
-            echo "Durasi harus angka menit, atau: stop / status" >&2; exit 1
+            echo "Durasi harus angka menit, atau: stop / status / today / limit" >&2; exit 1
             ;;
         *)
             require_installed
+            if [ "$limit" -gt 0 ]; then
+                remaining=$(( limit - used ))
+                if [ "$remaining" -le 0 ]; then
+                    echo "Batas harian $limit menit sudah habis. Coba lagi besok." >&2
+                    exit 1
+                fi
+                if [ "$sub" -gt "$remaining" ]; then
+                    echo "Dibatasi sisa hari ini: $remaining menit." >&2
+                    sub="$remaining"
+                fi
+            fi
             am start --user 0 -n "$ACT" >/dev/null 2>&1 \
                 || { echo "Gagal membuka MVP789." >&2; exit 1; }
-            end=$(( $(date +%s) + sub * 60 ))
+            start=$(date +%s)
+            end=$(( start + sub * 60 ))
             (
                 sleep $(( sub * 60 ))
                 am start --user 0 -a android.intent.action.MAIN \
                        -c android.intent.category.HOME >/dev/null 2>&1
                 termux-notification --title "MVP789" \
                     --content "Sesi $sub menit selesai. Aplikasi dikembalikan ke home." 2>/dev/null || true
+                u=$(cat "$USAGE_FILE" 2>/dev/null || echo 0)
+                echo $(( u + sub )) > "$USAGE_FILE"
                 rm -f "$SESSION_FILE"
             ) &
-            echo "$! $end" > "$SESSION_FILE"
+            echo "$! $end $start" > "$SESSION_FILE"
             echo "Sesi bermain dimulai: $sub menit (berakhir $(date -d "@$end" '+%H:%M'))."
+            [ "$limit" -gt 0 ] && echo "Batas harian: $(( used + sub )) / $limit menit."
             echo "Batalkan: mvp789 play stop"
             ;;
     esac
