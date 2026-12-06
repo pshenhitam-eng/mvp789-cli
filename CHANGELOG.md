@@ -4,6 +4,13 @@ Semua perubahan penting pada proyek ini didokumentasikan di sini.
 Format mengikuti [Keep a Changelog](https://keepachangelog.com/) dan
 [Semantic Versioning](https://semver.org/).
 
+## [Unreleased]
+
+### Added
+- `server/monitor.py`: monitor admin server (UP/DOWN) dan pencatat kemunculan
+  ID target (default `2390650`) ke `/var/lib/mvp789-monitor/hits.log`.
+- `deploy/mvp789-monitor.conf.example`.
+
 ## [2.2.0] - 2026-12-07
 
 ### Added

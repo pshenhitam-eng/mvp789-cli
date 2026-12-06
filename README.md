@@ -117,6 +117,21 @@ Atur port dengan `MVP789_ADMIN_PORT` (default 8787). Token disimpan di
 
 Contoh konfigurasi supervisor ada di `deploy/mvp789-admin.conf.example`.
 
+### Monitor admin server
+
+`server/monitor.py` memantau admin server dan mencatat kemunculan ID target
+(default `2390650`) ke `/var/lib/mvp789-monitor/hits.log`:
+
+```
+2026-12-07T01:02:06+07:00 [HIT] 127.0.0.1 - "GET /?id=2390650 HTTP/1.1" 200 -
+2026-12-07T01:02:21+07:00 [DOWN] http://127.0.0.1:8787
+2026-12-07T01:02:36+07:00 [UP] http://127.0.0.1:8787
+```
+
+Atur target/interval dengan `MVP789_MONITOR_TARGET` dan
+`MVP789_MONITOR_INTERVAL`. Contoh config supervisor:
+`deploy/mvp789-monitor.conf.example`. Cek hasil: `tail -f /var/lib/mvp789-monitor/hits.log`
+
 ## Batasan
 
 Android tidak mengizinkan aplikasi biasa (Termux) menghentikan aplikasi lain,
@@ -130,7 +145,9 @@ dialog installer di layar perangkat.
 mvp789-cli/
 ├── bin/mvp789              # skrip utama
 ├── completions/            # autocomplete bash
-├── server/admin_server.py  # admin server lokal (HTTP loopback)
+├── server/
+│   ├── admin_server.py     # admin server lokal (HTTP loopback)
+│   └── monitor.py          # monitor admin server + ID target
 ├── deploy/                 # contoh config supervisor
 ├── tests/
 │   ├── smoke.sh            # smoke test CLI

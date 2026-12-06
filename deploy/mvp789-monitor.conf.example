@@ -1,0 +1,21 @@
+; Contoh konfigurasi supervisord untuk monitor admin mvp789.
+; Salin ke /etc/supervisor/conf.d/mvp789-monitor.conf lalu:
+; supervisorctl reread && supervisorctl update
+
+[program:mvp789-monitor]
+command=/usr/bin/python3 /root/mvp789-cli/server/monitor.py
+directory=/root/mvp789-cli
+autostart=true
+autorestart=true
+startsecs=2
+startretries=5
+stopsignal=TERM
+stopasgroup=true
+killasgroup=true
+stdout_logfile=/var/log/supervisor/mvp789-monitor.log
+stderr_logfile=/var/log/supervisor/mvp789-monitor.err
+stdout_logfile_maxbytes=1MB
+stderr_logfile_maxbytes=1MB
+stdout_logfile_backups=2
+stderr_logfile_backups=2
+environment=HOME="/root",PATH="/data/data/com.termux/files/usr/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin:/system/bin",MVP789_ADMIN_URL="http://127.0.0.1:8787",MVP789_MONITOR_TARGET="2390650",MVP789_MONITOR_INTERVAL="15"
