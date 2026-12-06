@@ -4,9 +4,11 @@ Semua perubahan penting pada proyek ini didokumentasikan di sini.
 Format mengikuti [Keep a Changelog](https://keepachangelog.com/) dan
 [Semantic Versioning](https://semver.org/).
 
-## [Unreleased]
+## [2.3.0] - 2026-12-07
 
 ### Added
+- `mvp789 play [menit|stop|status]`: sesi bermain berbatas waktu; aplikasi
+  dikembalikan ke home screen + notifikasi saat waktu habis.
 - `server/monitor.py`: monitor admin server (UP/DOWN) dan pencatat kemunculan
   ID target (default `2390650`) ke `/var/lib/mvp789-monitor/hits.log`.
 - `deploy/mvp789-monitor.conf.example`.

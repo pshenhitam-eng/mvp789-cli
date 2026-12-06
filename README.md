@@ -14,6 +14,8 @@ Termux ingin membuka, memasang, dan memeriksa aplikasi langsung dari terminal.
 - **Diagnosa** lingkungan dengan `doctor`
 - **Output JSON** (`--json`) untuk integrasi skrip
 - **Log** aplikasi: `logs 20` atau ikuti realtime dengan `logs -f`
+- **Sesi berbatas waktu**: `play 30` membuka aplikasi lalu mengembalikannya ke
+  home setelah 30 menit (bisa dibatalkan dengan `play stop`)
 - Metadata APK: package, versi, SDK, izin (`info`)
 - Warna otomatis (matikan dengan `NO_COLOR=1`)
 
@@ -42,6 +44,7 @@ mvp789 [--json] <perintah> [argumen]
   start|open            Buka aplikasi
   background|home       Kembali ke home screen (minimalkan)
   restart               Home lalu buka kembali
+  play [menit|stop|status]  Sesi bermain berbatas waktu (default 30 menit)
   stop                  Tutup paksa (butuh shell/root; biasanya gagal)
   status                Status terpasang + versi
   info                  Metadata APK terbaru
